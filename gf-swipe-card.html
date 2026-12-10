@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>女友專屬刷卡機 · Swipe & Pay</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background: radial-gradient(circle at top, #231a34 0%, #110e19 70%);
+      color: #fff8fb;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", sans-serif;
+      display: flex;
+      justify-content: center;
+      padding: 14px;
+      overflow-x: hidden;
+    }
+    .app { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 12px; padding-bottom: 24px; }
+
+    /* POS 刷卡機 + 右側刷卡槽 */
+    .pos-wrapper {
+      display: flex;
+      gap: 10px;
+      align-items: stretch;
+    }
+    .pos-body {
+      flex: 1;
+      background: linear-gradient(160deg, #2b253b, #191524);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 20px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 14px 32px rgba(0,0,0,0.45);
+    }
+    .pos-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: #a99ec2;
+      margin-bottom: 8px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+    }
+    .screen {
+      background: #0b1512;
+      border: 2px solid #293a35;
+      border-radius: 12px;
+      padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      min-height: 104px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .screen-top { display: flex; justify-content: space-between; font-size: 12px; color: #f5c76b; font-weight: 700; }
+    .screen-top.ok { color: #2ee59d; }
+    .screen-top.err { color: #ff6b6b; }
+    .screen-sub { font-size: 12px; color: #9ec0b6; margin-top: 6px; line-height: 1.4; }
+    .screen-total { font-size: 24px; font-weight: 800; text-align: right; margin-top: 6px; color: #fff; }
+
+    /* 實體感刷卡槽（由上往下滑） */
+    .swipe-slot {
+      width: 66px;
+      background: linear-gradient(180deg, #1b1726, #2d263f, #1b1726);
+      border: 2px dashed rgba(255,255,255,0.26);
+      border-radius: 18px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 4px;
+      transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+    }
+    .swipe-slot::before {
+      content: "";
+      position: absolute;
+      top: 12px;
+      bottom: 12px;
+      width: 6px;
+      background: #08070c;
+      border-radius: 99px;
+      box-shadow: inset 0 0 4px #000, 0 0 0 1px rgba(255,255,255,0.1);
+    }
+    .swipe-slot.active {
+      border-color: #ff5c8d;
+      box-shadow: 0 0 18px rgba(255, 92, 141, 0.45);
+      background: linear-gradient(180deg, #2d182b, #4a2142, #2d182b);
+    }
+    .swipe-slot.ok {
+      border-color: #2ee59d;
+      box-shadow: 0 0 18px rgba(46, 229, 157, 0.45);
+    }
+    .slot-badge {
+      position: relative;
+      z-index: 2;
+      background: #14111f;
+      padding: 2px 5px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 800;
+      color: #f5c76b;
+      text-align: center;
+    }
+    .slot-arrows {
+      position: relative;
+      z-index: 2;
+      font-size: 14px;
+      color: rgba(255,255,255,0.65);
+      line-height: 1.2;
+      animation: arrowFlow 1.2s infinite ease-in-out;
+    }
+    @keyframes arrowFlow {
+      0%, 100% { transform: translateY(-2px); opacity: 0.45; }
+      50% { transform: translateY(3px); opacity: 1; }
+    }
+
+    /* 類別切換分頁 */
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+    }
+    .tab-btn {
+      background: #211c30;
+      color: #c2b8d6;
+      border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 12px;
+      padding: 8px 4px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.15s;
+      text-align: center;
+    }
+    .tab-btn.active {
+      background: #ff5c8d;
+      color: #fff;
+      border-color: #ff8fb1;
+      transform: translateY(-1px);
+    }
+
+    /* 商品網格 */
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+    .prod-btn {
+      background: #211c30;
+      color: #fff;
+      border: 1.5px solid rgba(255,255,255,0.09);
+      border-radius: 14px;
+      padding: 11px;
+      text-align: left;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .prod-btn.active { border-color: #ff5c8d; background: #38203a; }
+    .prod-name { font-weight: 700; font-size: 13px; margin-top: 4px; }
+    .prod-price { font-size: 12px; color: #f5c76b; margin-top: 3px; font-weight: 600; }
+
+    /* 卡片停靠區 */
+    .dock {
+      background: #1d182b;
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 18px;
+      padding: 14px;
+      min-height: 205px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .card {
+      width: 100%;
+      max-width: 325px;
+      height: 178px;
+      border-radius: 16px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      cursor: grab;
+      touch-action: none;
+      position: relative;
+      z-index: 30;
+      box-shadow: 0 14px 28px rgba(0,0,0,0.45), inset 0 1px 1px rgba(255,255,255,0.4);
+      color: #fff;
+    }
+    .card:active { cursor: grabbing; }
+    .card-top { display: flex; justify-content: space-between; align-items: center; }
+    .card-chip {
+      width: 34px; height: 24px; border-radius: 5px;
+      background: linear-gradient(135deg, #ffe5a3, #c98f2b);
+    }
+    .card-mag {
+      position: absolute;
+      right: 14px;
+      top: 0;
+      bottom: 0;
+      width: 12px;
+      background: rgba(15, 15, 20, 0.55);
+      border-left: 1px solid rgba(255,255,255,0.2);
+      border-right: 1px solid rgba(255,255,255,0.2);
+    }
+    .card-tag { font-size: 11px; font-weight: 800; letter-spacing: 1px; padding-right: 14px; }
+    .card-num { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; letter-spacing: 2px; text-shadow: 0 1px 4px rgba(0,0,0,0.4); }
+    .card-row { display: flex; justify-content: space-between; font-size: 11px; padding-right: 14px; font-weight: 700; }
+    .tip { font-size: 12px; color: #b5adc9; text-align: center; }
+
+    /* 收據彈窗 */
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(8,6,12,0.78);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 60;
+    }
+    .modal.show { display: flex; }
+    .receipt {
+      width: 100%;
+      max-width: 330px;
+      background: #fffdf7;
+      color: #222;
+      border-radius: 12px;
+      padding: 18px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      animation: slideDown 0.4s cubic-bezier(0.2, 0.9, 0.3, 1);
+    }
+    @keyframes slideDown {
+      from { transform: translateY(-40px) scale(0.92); opacity: 0; }
+      to { transform: translateY(0) scale(1); opacity: 1; }
+    }
+    .r-line { display: flex; justify-content: space-between; font-size: 13px; margin: 6px 0; }
+    .r-total { border-top: 1px dashed #999; padding-top: 8px; margin-top: 8px; font-weight: 800; display: flex; justify-content: space-between; }
+    .r-btn { width: 100%; margin-top: 14px; padding: 11px; border: 0; border-radius: 10px; background: #ff5c8d; color: #fff; font-weight: 700; cursor: pointer; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- POS 機 + 右側刷卡槽 -->
+    <div class="pos-wrapper">
+      <div class="pos-body">
+        <div class="pos-header">
+          <span>GF-POS SWIPE v2.0</span>
+          <span id="catBadge">🍔 食物卡</span>
+        </div>
+        <div class="screen">
+          <div id="statusText" class="screen-top">
+            <span>● 請先選購項目</span>
+            <span>等待刷卡</span>
+          </div>
+          <div id="itemsText" class="screen-sub">切換上方分類挑選特權商品</div>
+          <div id="totalText" class="screen-total">♥ 0</div>
+        </div>
+      </div>
+
+      <div id="swipeSlot" class="swipe-slot">
+        <div class="slot-badge">刷卡槽</div>
+        <div class="slot-arrows">↓<br>↓<br>↓</div>
+        <div class="slot-badge">滑過去</div>
+      </div>
+    </div>
+
+    <!-- 5 大類別切換 -->
+    <div id="tabs" class="tabs"></div>
+
+    <!-- 該類別商品 -->
+    <div id="grid" class="grid"></div>
+
+    <!-- 專屬類別信用卡 -->
+    <div class="dock">
+      <div id="card" class="card">
+        <div class="card-mag" title="磁條區"></div>
+        <div class="card-top">
+          <div class="card-chip"></div>
+          <div id="cardTag" class="card-tag">FOOD VIP</div>
+        </div>
+        <div id="cardNum" class="card-num">5200 1111 2222 0819</div>
+        <div class="card-row">
+          <span id="cardHolder">FOODIE QUEEN</span>
+          <span id="cardLimit">無限吃喝卡</span>
+        </div>
+      </div>
+      <div class="tip">👆 按住卡片拖到右側「刷卡槽」<b>從上往下滑過去</b>！</div>
+    </div>
+  </div>
+
+  <!-- 簽單彈窗 -->
+  <div id="modal" class="modal">
+    <div class="receipt">
+      <div style="text-align:center;font-weight:800;font-size:16px;">🧾 專屬刷卡簽單</div>
+      <div id="rCardType" style="text-align:center;font-size:12px;color:#d6336c;font-weight:700;margin-top:4px;"></div>
+      <div id="rTime" style="text-align:center;font-size:11px;color:#666;margin:4px 0 10px;"></div>
+      <div id="rItems"></div>
+      <div class="r-total"><span>核准額度</span><span id="rTotal">♥ 0</span></div>
+      <div style="text-align:center;font-size:11px;color:#666;margin-top:10px;">核准碼：LOVE-0819 · 截圖傳給男友兌現</div>
+      <button id="rClose" class="r-btn">繼續刷下一筆</button>
+    </div>
+  </div>
+
+  <script>
+    const CATEGORIES = {
+      food: {
+        label: '🍔 食物',
+        cardTitle: '🍔 食物專屬黑卡',
+        tag: 'GOURMET PASS',
+        num: '5201 8888 6666 0819',
+        holder: 'HUNGRY PRINCESS',
+        limit: '宵夜免罪額度',
+        gradient: 'linear-gradient(135deg, #ff7b54 0%, #d9385a 55%, #3d162a 100%)',
+        items: [
+          { id: 'f1', emoji: '🧋', name: '手搖飲外送一杯', love: 100 },
+          { id: 'f2', emoji: '🍜', name: '深夜宵夜許願券', love: 250 },
+          { id: 'f3', emoji: '🍣', name: '今天吃你指定的', love: 400 },
+          { id: 'f4', emoji: '🍰', name: '甜點下午茶全包', love: 200 }
+        ]
+      },
+      daily: {
+        label: '🧴 日用品',
+        cardTitle: '🧴 生活補貨白金卡',
+        tag: 'DAILY CARE',
+        num: '5202 3333 4444 0819',
+        holder: 'COZY HOME VIP',
+        limit: '補貨免操心卡',
+        gradient: 'linear-gradient(135deg, #2b9eb3 0%, #245c8a 55%, #162442 100%)',
+        items: [
+          { id: 'd1', emoji: '🧻', name: '衛生紙/日用品補貨', love: 150 },
+          { id: 'd2', emoji: '📦', name: '超商包裹代領服務', love: 80 },
+          { id: 'd3', emoji: '💄', name: '美妝保養補貨基金', love: 520 },
+          { id: 'd4', emoji: '🧹', name: '今日家事全免除券', love: 300 }
+        ]
+      },
+      luxury: {
+        label: '💎 精品',
+        cardTitle: '💎 皇家尊榮黑金卡',
+        tag: 'BLACK PRESTIGE',
+        num: '5203 9999 0000 0819',
+        holder: 'ROYAL QUEEN',
+        limit: '寵妻無限額度',
+        gradient: 'linear-gradient(135deg, #434343 0%, #1c1c1c 52%, #8c6a2b 100%)',
+        items: [
+          { id: 'l1', emoji: '👜', name: '購物車清一項心願', love: 999 },
+          { id: 'l2', emoji: '💍', name: '飾品配件小驚喜', love: 660 },
+          { id: 'l3', emoji: '👗', name: '約會新戰袍贊助', love: 770 },
+          { id: 'l4', emoji: '✈️', name: '週末小旅行基金', love: 1314 }
+        ]
+      },
+      bf: {
+        label: '👦 男友',
+        cardTitle: '👦 男友奴役專用卡',
+        tag: 'BF SERVICE VIP',
+        num: '5204 1314 5200 0819',
+        holder: 'BOSS OF BOYFRIEND',
+        limit: '隨傳隨到特權',
+        gradient: 'linear-gradient(135deg, #6a5acd 0%, #483d8b 55%, #1e1842 100%)',
+        items: [
+          { id: 'b1', emoji: '💆‍♀️', name: '肩頸按摩 20 分鐘', love: 200 },
+          { id: 'b2', emoji: '🚗', name: '專屬司機接送一趟', love: 250 },
+          { id: 'b3', emoji: '🏳️', name: '吵架無條件先認錯', love: 520 },
+          { id: 'b4', emoji: '📸', name: '拍到滿意為止攝影師', love: 300 }
+        ]
+      },
+      spicy: {
+        label: '🔥 瑟瑟',
+        cardTitle: '🔥 深夜限定紅絲絨卡',
+        tag: 'MIDNIGHT 18+ VIP',
+        num: '5205 6969 5200 0819',
+        holder: 'SEXY NIGHT QUEEN',
+        limit: '今晚不准睡額度',
+        gradient: 'linear-gradient(135deg, #9b111e 0%, #5c0614 55%, #1a0308 100%)',
+        items: [
+          { id: 's1', emoji: '💋', name: '法式深吻 3 分鐘', love: 180 },
+          { id: 's2', emoji: '🛁', name: '一起洗香香邀請券', love: 420 },
+          { id: 's3', emoji: '⛓️', name: '今晚姿勢/玩法你決定', love: 690 },
+          { id: 's4', emoji: '🛏️', name: '體力榨乾不准求饒券', love: 999 }
+        ]
+      }
+    };
+
+    let currentCat = 'food';
+    const picked = new Set();
+    let audioCtx = null;
+    let paid = false;
+
+    const tabsEl = document.getElementById('tabs');
+    const gridEl = document.getElementById('grid');
+    const cardEl = document.getElementById('card');
+    const slotEl = document.getElementById('swipeSlot');
+    const statusEl = document.getElementById('statusText');
+    const itemsEl = document.getElementById('itemsText');
+    const totalEl = document.getElementById('totalText');
+    const catBadgeEl = document.getElementById('catBadge');
+    const modalEl = document.getElementById('modal');
+
+    function playTone(type) {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!audioCtx) audioCtx = new Ctx();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const now = audioCtx.currentTime;
+
+        if (type === 'ok') {
+          [1250, 1680].forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+            gain.gain.setValueAtTime(0.18, now + idx * 0.11);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.14);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + idx * 0.11);
+            osc.stop(now + idx * 0.11 + 0.15);
+          });
+        } else {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(220, now);
+          gain.gain.setValueAtTime(0.11, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.2);
+        }
+      } catch (_) {}
+    }
+
+    function getAllItems() {
+      return Object.values(CATEGORIES).flatMap((c) => c.items);
+    }
+
+    function applyCardTheme() {
+      const cat = CATEGORIES[currentCat];
+      catBadgeEl.textContent = cat.cardTitle;
+      cardEl.style.background = cat.gradient;
+      document.getElementById('cardTag').textContent = cat.tag;
+      document.getElementById('cardNum').textContent = cat.num;
+      document.getElementById('cardHolder').textContent = cat.holder;
+      document.getElementById('cardLimit').textContent = cat.limit;
+    }
+
+    function renderTabs() {
+      tabsEl.innerHTML = '';
+      Object.entries(CATEGORIES).forEach(([key, val]) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'tab-btn' + (key === currentCat ? ' active' : '');
+        btn.textContent = val.label;
+        btn.addEventListener('click', () => {
+          currentCat = key;
+          applyCardTheme();
+          renderTabs();
+          renderGrid();
+        });
+        tabsEl.appendChild(btn);
+      });
+    }
+
+    function renderGrid() {
+      gridEl.innerHTML = '';
+      CATEGORIES[currentCat].items.forEach((item) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'prod-btn' + (picked.has(item.id) ? ' active' : '');
+        btn.innerHTML = `<div>${item.emoji}</div><div class="prod-name">${item.name}</div><div class="prod-price">♥ ${item.love}</div>`;
+        btn.addEventListener('click', () => {
+          if (paid) return;
+          if (picked.has(item.id)) picked.delete(item.id);
+          else picked.add(item.id);
+          renderGrid();
+          refreshScreen();
+        });
+        gridEl.appendChild(btn);
+      });
+    }
+
+    function refreshScreen(msg, stateClass) {
+      const list = getAllItems().filter((i) => picked.has(i.id));
+      const sum = list.reduce((a, b) => a + b.love, 0);
+      totalEl.textContent = '♥ ' + sum;
+
+      if (msg) {
+        statusEl.className = 'screen-top ' + (stateClass || '');
+        statusEl.innerHTML = `<span>${msg}</span><span>SWIPE</span>`;
+        return;
+      }
+
+      statusEl.className = 'screen-top';
+      if (list.length === 0) {
+        statusEl.innerHTML = '<span>● 請先選購項目</span><span>等待刷卡</span>';
+        itemsEl.textContent = '可跨類別複選，選好後在右側卡槽下滑刷卡';
+      } else {
+        statusEl.innerHTML = '<span>● 請在卡槽由上往下滑</span><span>準備過卡</span>';
+        itemsEl.textContent = list.map((i) => i.emoji + i.name).join('、');
+      }
+    }
+
+    // 滑動刷卡偵測狀態
+    let dragging = false;
+    let ox = 0, oy = 0, dx = 0, dy = 0;
+    let enteredSlotTop = false;
+    let slotStartY = 0;
+    let slotStartTime = 0;
+
+    function resetCard() {
+      dx = 0;
+      dy = 0;
+      enteredSlotTop = false;
+      slotEl.classList.remove('active');
+      cardEl.style.transition = 'transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1)';
+      cardEl.style.transform = 'translate(0px, 0px) rotate(0deg)';
+    }
+
+    function completeSwipe() {
+      const list = getAllItems().filter((i) => picked.has(i.id));
+      if (list.length === 0) {
+        playTone('err');
+        refreshScreen('✕ 購物車是空的！', 'err');
+        setTimeout(() => refreshScreen(), 1100);
+        return;
+      }
+
+      paid = true;
+      playTone('ok');
+      if (navigator.vibrate) navigator.vibrate([70, 40, 110]);
+      slotEl.classList.remove('active');
+      slotEl.classList.add('ok');
+      refreshScreen('✓ 刷卡核准成功！', 'ok');
+
+      const sum = list.reduce((a, b) => a + b.love, 0);
+      document.getElementById('rCardType').textContent = '使用卡片：' + CATEGORIES[currentCat].cardTitle;
+      document.getElementById('rTime').textContent = new Date().toLocaleString('zh-TW');
+      document.getElementById('rItems').innerHTML = list
+        .map((i) => `<div class="r-line"><span>${i.emoji} ${i.name}</span><span>♥ ${i.love}</span></div>`)
+        .join('');
+      document.getElementById('rTotal').textContent = '♥ ' + sum;
+
+      setTimeout(() => {
+        modalEl.classList.add('show');
+      }, 320);
+    }
+
+    cardEl.addEventListener('pointerdown', (e) => {
+      if (paid) return;
+      e.preventDefault();
+      cardEl.setPointerCapture(e.pointerId);
+      dragging = true;
+      enteredSlotTop = false;
+      ox = e.clientX - dx;
+      oy = e.clientY - dy;
+      cardEl.style.transition = 'none';
+    });
+
+    cardEl.addEventListener('pointermove', (e) => {
+      if (!dragging || paid) return;
+      dx = e.clientX - ox;
+      dy = e.clientY - oy;
+      // 拖動時卡片微傾斜，像拿著卡片準備過卡槽
+      cardEl.style.transform = `translate(${dx}px, ${dy}px) rotate(-6deg) scale(0.95)`;
+
+      const cRect = cardEl.getBoundingClientRect();
+      const sRect = slotEl.getBoundingClientRect();
+
+      // 用卡片右側磁條中心點作為刷卡感應點
+      const magX = cRect.right - 14;
+      const magY = cRect.top + cRect.height / 2;
+
+      const inSlotX = magX >= sRect.left - 24 && magX <= sRect.right + 24;
+      const inSlotY = magY >= sRect.top - 15 && magY <= sRect.bottom + 25;
+
+      if (inSlotX && inSlotY) {
+        slotEl.classList.add('active');
+        // 偵測從卡槽上半部進入
+        if (!enteredSlotTop && magY <= sRect.top + sRect.height * 0.45) {
+          enteredSlotTop = true;
+          slotStartY = magY;
+          slotStartTime = performance.now();
+          refreshScreen('● 磁條讀取中，繼續往下滑...', '');
+        }
+
+        // 已經從上方進入，且往下滑超過卡槽高度的一半
+        if (enteredSlotTop && magY - slotStartY >= sRect.height * 0.48) {
+          const elapsed = performance.now() - slotStartTime;
+          dragging = false;
+          resetCard();
+          if (elapsed > 1400) {
+            playTone('err');
+            refreshScreen('✕ 滑太慢讀取失敗，再滑一次！', 'err');
+            setTimeout(() => refreshScreen(), 1200);
+          } else {
+            completeSwipe();
+          }
+        }
+      } else {
+        slotEl.classList.remove('active');
+      }
+    });
+
+    function endDrag() {
+      if (!dragging) return;
+      dragging = false;
+      if (!paid) {
+        if (enteredSlotTop) {
+          playTone('err');
+          refreshScreen('✕ 沒滑到底喔！請從上往下滑過', 'err');
+          setTimeout(() => refreshScreen(), 1100);
+        }
+        resetCard();
+      }
+    }
+
+    cardEl.addEventListener('pointerup', endDrag);
+    cardEl.addEventListener('pointercancel', endDrag);
+
+    document.getElementById('rClose').addEventListener('click', () => {
+      modalEl.classList.remove('show');
+      slotEl.classList.remove('ok');
+      picked.clear();
+      paid = false;
+      resetCard();
+      renderGrid();
+      refreshScreen();
+    });
+
+    applyCardTheme();
+    renderTabs();
+    renderGrid();
+    refreshScreen();
+  </script>
+</body>
+</html>
